@@ -89,9 +89,9 @@ html, body {
   cursor: pointer;
   transition: background-color .15s, border-color .15s;
 }
-.consent-btn:hover { background: #151515; border-color: #6a6a6a; }
-.consent-btn:focus-visible { outline: 2px solid #ededed; outline-offset: 3px; }
-.consent-btn svg { width: 18px; height: 18px; fill: currentColor; }
+.consent-btn:hover { background: #151515; border-color: #f37a1f; }
+.consent-btn:focus-visible { outline: 2px solid #f37a1f; outline-offset: 3px; }
+.consent-btn svg { width: 18px; height: 18px; fill: #f37a1f; }
 .consent p { margin: 0; max-width: 32rem; font-size: .8rem; color: #6f6f6f; }
 .consent a { color: #8f8f8f; }
 
