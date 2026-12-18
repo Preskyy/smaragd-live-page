@@ -5,7 +5,21 @@ Node.js/Express mit eingebautem SQLite (`node:sqlite`). Benötigt **Node.js ≥ 
 | Route | Inhalt |
 |---|---|
 | `/management/` | Infos, Teilnahmebestätigung, Admin-Bereich (Login über „Admin“ oben rechts) |
-| `/livestream/` | Reiner Videoplayer mit Wartezustand und automatischem Reconnect |
+| `/livestream/` | Reiner Videoplayer mit Wartezustand und automatischer Aktualisierung |
+
+## Livestream-Link eintragen (am Veranstaltungstag)
+
+1. `/management/` öffnen → **Admin** → anmelden.
+2. Im Feld **Livestream** den YouTube-Link einfügen und **Speichern**.
+   Akzeptiert werden alle gängigen Formen (`youtube.com/live/…`, `watch?v=…`, `youtu.be/…`, Video-ID)
+   sowie HLS (`.m3u8`) und MP4.
+3. Offene Livestream-Seiten übernehmen den Link innerhalb von 10 Sekunden – kein Neuladen nötig.
+
+YouTube-Videos müssen **„Nicht gelistet“** sein („Privat“ lässt sich nicht einbetten).
+Sie werden über `youtube-nocookie.com` und erst nach Klick auf „Livestream laden“ geladen.
+
+Optional kann ein Standard-Link als `STREAM_URL` in der `.env` stehen; ein im Admin-Bereich
+gespeicherter Wert hat Vorrang.
 
 ## Lokal starten
 
@@ -16,30 +30,21 @@ npm run hash-password         # Passwort eingeben -> Ausgabe als ADMIN_PASSWORD_
 npm start                     # http://localhost:3000/management/
 ```
 
-`npm run dev` startet mit automatischem Neustart bei Änderungen.
+## Produktion (Hetzner)
 
-## STREAM_URL
+Läuft als Docker-Container `smaragd_live` in `/opt/smaragd-live` hinter dem bestehenden
+nginx-proxy + acme-companion (Let's Encrypt). DNS: `live` → CNAME `hub.smaragdmedia.tv`.
 
-In der `.env`:
+Update einspielen:
 
+```bash
+rsync -az --exclude node_modules --exclude data --exclude .git --exclude .env ./ root@2.28.75.153:/opt/smaragd-live/
+ssh root@2.28.75.153 'cd /opt/smaragd-live && docker compose up -d --build'
 ```
-STREAM_URL=https://example.com/live/stream.m3u8
-```
 
-Unterstützt werden HLS (`.m3u8`), direkte Videodateien (z. B. MP4) und Embed-URLs (YouTube, Vimeo).
-Nach einer Änderung den Server neu starten. Geöffnete Livestream-Seiten übernehmen die neue URL
-beim nächsten Verbindungsversuch automatisch (alle 10 Sekunden).
+## Daten & Sicherungen
 
-## Daten
-
-- Anmeldungen liegen in `data/app.db` (SQLite, nicht im Repo). Gleiche E-Mail = Eintrag wird aktualisiert.
-- `.env` (Passwort-Hash) ist ebenfalls nicht im Repo.
-
-## Produktion
-
-Hinter HTTPS (z. B. nginx/Caddy als Reverse-Proxy) in der `.env` setzen:
-
-```
-COOKIE_SECURE=true
-TRUST_PROXY=true
-```
+- Anmeldungen: `/opt/smaragd-live/data/app.db` (SQLite, nicht im Repo).
+- Stündliche Sicherung per Cron (`/etc/cron.d/smaragd-live-backup`) nach `data/backups/`, 7 Tage Aufbewahrung.
+- Manuell: `docker exec smaragd_live node scripts/backup.js`
+- `.env` (Passwort-Hash) ist nicht im Repo.

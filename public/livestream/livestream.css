@@ -62,6 +62,39 @@ html, body {
   .waiting { animation: none; }
 }
 
+/* Einwilligung vor dem Laden von YouTube */
+.consent {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.1rem;
+  padding: 1.5rem;
+  text-align: center;
+}
+.consent[hidden] { display: none; }
+.consent-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  padding: .85rem 1.5rem;
+  border: 1px solid #3a3a3a;
+  border-radius: 999px;
+  background: transparent;
+  color: #ededed;
+  font: inherit;
+  font-size: clamp(.95rem, 1.6vw, 1.1rem);
+  cursor: pointer;
+  transition: background-color .15s, border-color .15s;
+}
+.consent-btn:hover { background: #151515; border-color: #6a6a6a; }
+.consent-btn:focus-visible { outline: 2px solid #ededed; outline-offset: 3px; }
+.consent-btn svg { width: 18px; height: 18px; fill: currentColor; }
+.consent p { margin: 0; max-width: 32rem; font-size: .8rem; color: #6f6f6f; }
+.consent a { color: #8f8f8f; }
+
 /* Vollbild auf dem Player-Container */
 .player:fullscreen { width: 100vw; height: 100vh; aspect-ratio: auto; }
 .player:fullscreen video { object-fit: contain; }

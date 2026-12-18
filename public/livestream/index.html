@@ -15,6 +15,14 @@
     <div class="player" id="player">
       <video id="video" playsinline controls preload="none" hidden></video>
       <div class="waiting" id="waiting" role="status">Die Liveübertragung beginnt in Kürze</div>
+      <div class="consent" id="consent" hidden>
+        <button type="button" class="consent-btn" id="consent-btn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>
+          Livestream laden
+        </button>
+        <p>Beim Laden wird eine Verbindung zu YouTube (Google) hergestellt.
+          <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Datenschutzerklärung von Google</a></p>
+      </div>
     </div>
   </main>
 </body>

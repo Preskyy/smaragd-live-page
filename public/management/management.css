@@ -201,3 +201,16 @@ dialog::backdrop { background: var(--backdrop); }
 dialog h2 { font-size: 1.15rem; text-transform: none; letter-spacing: -.01em; color: var(--text); margin-bottom: .25rem; }
 dialog p { margin: 0; color: var(--muted); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .5rem; }
+
+/* ---------- Livestream-Einstellung ---------- */
+.stream-panel { border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem 1.25rem 1.2rem; margin-bottom: 1.5rem; }
+.stream-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.stream-head h2 { margin-bottom: .75rem; }
+.stream-head a { color: var(--muted); font-size: .85rem; text-decoration: none; }
+.stream-head a:hover { color: var(--text); }
+.stream-panel form { gap: .6rem; }
+.stream-row { display: flex; flex-wrap: wrap; gap: .5rem; }
+.stream-row input { flex: 1 1 280px; }
+.stream-status { margin: 0; font-size: .875rem; color: var(--muted); }
+.stream-status.ok::before { content: "● "; color: var(--ok); }
+.stream-status.error { color: var(--danger); }

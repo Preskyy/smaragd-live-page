@@ -112,6 +112,22 @@
       </div>
     </div>
 
+    <section class="stream-panel" aria-labelledby="stream-title">
+      <div class="stream-head">
+        <h2 id="stream-title">Livestream</h2>
+        <a href="/livestream/" target="_blank" rel="noopener">Seite öffnen ↗</a>
+      </div>
+      <form id="stream-form" novalidate>
+        <div class="stream-row">
+          <input type="text" id="stream-url" name="url" inputmode="url" autocomplete="off" spellcheck="false"
+                 placeholder="YouTube-Link, z. B. https://youtube.com/live/…" aria-label="Livestream-Link">
+          <button type="submit" class="btn primary">Speichern</button>
+          <button type="button" class="btn" id="stream-clear">Entfernen</button>
+        </div>
+        <p class="stream-status" id="stream-status" role="status"></p>
+      </form>
+    </section>
+
     <div class="stats">
       <div><span id="count-all">0</span>Gesamt</div>
       <div><span id="count-yes">0</span>Zusagen</div>

@@ -13,7 +13,7 @@ try { process.loadEnvFile(path.join(__dirname, ".env")); } catch { /* keine .env
 const PORT = Number(process.env.PORT) || 3000;
 const ADMIN_USER = process.env.ADMIN_USER || "Administrator";
 const ADMIN_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || "";
-const STREAM_URL = (process.env.STREAM_URL || "").trim();
+const ENV_STREAM_URL = (process.env.STREAM_URL || "").trim();
 const COOKIE_SECURE = process.env.COOKIE_SECURE === "true";
 const SESSION_HOURS = 8;
 const COOKIE_NAME = "sid";
@@ -36,6 +36,10 @@ db.exec(`
     created_at TEXT    NOT NULL,
     updated_at TEXT    NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
     expires_at INTEGER NOT NULL
@@ -53,7 +57,64 @@ const q = {
   sessionGet: db.prepare("SELECT expires_at FROM sessions WHERE token_hash = ?"),
   sessionDel: db.prepare("DELETE FROM sessions WHERE token_hash = ?"),
   sessionPurge: db.prepare("DELETE FROM sessions WHERE expires_at < ?"),
+  settingGet: db.prepare("SELECT value FROM settings WHERE key = ?"),
+  settingSet: db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"),
+  settingDel: db.prepare("DELETE FROM settings WHERE key = ?"),
 };
+
+/* ---------- Stream-Quelle ---------- */
+// Erkennt YouTube-Links in allen gängigen Formen (oder eine reine Video-ID)
+function youTubeId(input) {
+  const s = String(input).trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+  let u;
+  try { u = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`); } catch { return null; }
+  const host = u.hostname.replace(/^(www|m|music)\./, "");
+  if (host === "youtu.be") return u.pathname.slice(1, 12) || null;
+  if (host === "youtube.com" || host === "youtube-nocookie.com") {
+    if (u.searchParams.get("v")) return u.searchParams.get("v");
+    const m = u.pathname.match(/^\/(?:live|embed|shorts|v)\/([A-Za-z0-9_-]{11})/);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+// Liefert die normalisierte Stream-Beschreibung oder einen Fehler
+function parseStream(input) {
+  const raw = String(input ?? "").trim();
+  if (!raw) return { stream: null };
+  if (raw.length > 2048) return { error: "Die URL ist zu lang." };
+
+  const id = youTubeId(raw);
+  if (id && /^[A-Za-z0-9_-]{11}$/.test(id)) {
+    return { stream: { type: "youtube", id, source: raw } };
+  }
+  if (/youtu\.?be/i.test(raw)) {
+    return { error: "Das sieht nach einem YouTube-Link aus, aber die Video-ID wurde nicht erkannt." };
+  }
+  let u;
+  try { u = new URL(raw); } catch { return { error: "Bitte einen gültigen Link eingeben (https://…)." }; }
+  if (u.protocol !== "https:") return { error: "Der Link muss mit https:// beginnen." };
+  const type = /\.m3u8$/i.test(u.pathname) ? "hls" : /\.(mp4|webm|mov)$/i.test(u.pathname) ? "video" : "embed";
+  return { stream: { type, url: u.toString(), source: raw } };
+}
+
+function currentStream() {
+  const row = q.settingGet.get("stream");
+  if (row) {
+    try { return JSON.parse(row.value); } catch { /* ungültig -> Fallback */ }
+  }
+  return parseStream(ENV_STREAM_URL).stream || null;
+}
+
+function publicStream(s) {
+  if (!s) return null;
+  if (s.type === "youtube") {
+    const params = new URLSearchParams({ autoplay: "1", rel: "0", modestbranding: "1", playsinline: "1" });
+    return { type: "youtube", url: `https://www.youtube-nocookie.com/embed/${s.id}?${params}` };
+  }
+  return { type: s.type, url: s.url };
+}
 
 const toDto = (r) => ({
   id: r.id,
@@ -83,7 +144,8 @@ function validateEntry(body) {
 /* ---------- Passwort & Sessions ---------- */
 // Format: scrypt$<salt hex>$<hash hex>
 function verifyPassword(password, stored) {
-  const [algo, saltHex, hashHex] = String(stored).split("$");
+  // Trenner ":" (aktuell) oder "$" (älteres Format)
+  const [algo, saltHex, hashHex] = String(stored).split(/[:$]/);
   if (algo !== "scrypt" || !saltHex || !hashHex) return false;
   const expected = Buffer.from(hashHex, "hex");
   const actual = crypto.scryptSync(String(password), Buffer.from(saltHex, "hex"), expected.length);
@@ -233,7 +295,7 @@ app.post("/api/rsvp", (req, res) => {
 /* Öffentlich: Stream-Konfiguration */
 app.get("/api/stream", (req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  res.json({ url: STREAM_URL || null });
+  res.json({ stream: publicStream(currentStream()) });
 });
 
 /* Admin: Login / Logout / Session */
@@ -314,6 +376,22 @@ app.delete("/api/admin/rsvps/:id", (req, res) => {
   res.status(204).end();
 });
 
+/* Admin: Livestream-URL */
+app.get("/api/admin/stream", requireAdmin, (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const s = currentStream();
+  res.json({ source: s?.source ?? "", type: s?.type ?? null, embed: publicStream(s)?.url ?? null });
+});
+
+app.put("/api/admin/stream", requireAdmin, (req, res) => {
+  const { stream, error } = parseStream(req.body?.url);
+  if (error) return res.status(400).json({ error });
+  if (stream) q.settingSet.run("stream", JSON.stringify(stream));
+  else q.settingSet.run("stream", "null"); // bewusst leer – auch eine evtl. .env-URL wird ignoriert
+  console.log(`[stream] ${stream ? `${stream.type}: ${stream.source}` : "entfernt"}`);
+  res.json({ source: stream?.source ?? "", type: stream?.type ?? null, embed: publicStream(stream)?.url ?? null });
+});
+
 app.get("/api/admin/export.csv", requireAdmin, (req, res) => {
   // Schutz vor Formel-Injection in Excel
   const cell = (v) => {
@@ -348,5 +426,6 @@ app.listen(PORT, () => {
   console.log(`✓ Server läuft auf http://localhost:${PORT}`);
   console.log(`  Anmeldung:   http://localhost:${PORT}/management/`);
   console.log(`  Livestream:  http://localhost:${PORT}/livestream/`);
-  console.log(`  STREAM_URL:  ${STREAM_URL || "(nicht gesetzt)"}`);
+  const s = currentStream();
+  console.log(`  Stream:      ${s ? `${s.type} – ${s.source}` : "(nicht gesetzt)"}`);
 });

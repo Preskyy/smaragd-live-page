@@ -7,7 +7,8 @@ import readline from "node:readline";
 function hash(pw) {
   const salt = crypto.randomBytes(16);
   const key = crypto.scryptSync(pw, salt, 64);
-  return `scrypt$${salt.toString("hex")}$${key.toString("hex")}`;
+  // ":" als Trenner – Docker Compose würde "$" in .env-Dateien als Variable ersetzen
+  return `scrypt:${salt.toString("hex")}:${key.toString("hex")}`;
 }
 
 const arg = process.argv[2];

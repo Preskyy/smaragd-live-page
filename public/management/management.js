@@ -132,7 +132,7 @@ function focusFirstError(form, errors) {
 
   async function enterAdmin() {
     setMode(true);
-    await load();
+    await Promise.all([load(), loadStream()]);
   }
 
   function handleUnauthorized(res) {
@@ -326,6 +326,60 @@ function focusFirstError(form, errors) {
       { once: true }
     );
   }
+
+  /* --- Livestream-URL --- */
+  const streamForm = $("#stream-form");
+  const streamInput = $("#stream-url");
+  const streamStatus = $("#stream-status");
+  const TYPE_LABEL = { youtube: "YouTube", hls: "HLS-Stream", video: "Videodatei", embed: "Eingebetteter Player" };
+
+  function showStream(data, note) {
+    streamInput.value = data.source || "";
+    streamStatus.className = "stream-status" + (data.type ? " ok" : "");
+    streamStatus.textContent = data.type
+      ? `${note ? note + " " : ""}Aktiv: ${TYPE_LABEL[data.type] || data.type}. Zuschauer sehen den Stream ohne Neuladen innerhalb von 10 Sekunden.`
+      : `${note ? note + " " : ""}Kein Stream eingetragen. Zuschauer sehen „Die Liveübertragung beginnt in Kürze“.`;
+  }
+
+  async function loadStream() {
+    const res = await api("/api/admin/stream");
+    if (res.ok) showStream(res.data);
+  }
+
+  async function saveStream(url) {
+    const buttons = $$("button", streamForm);
+    buttons.forEach((b) => (b.disabled = true));
+    try {
+      const res = await api("/api/admin/stream", { method: "PUT", body: { url } });
+      if (handleUnauthorized(res)) return;
+      if (res.ok) showStream(res.data, "Gespeichert.");
+      else {
+        streamStatus.className = "stream-status error";
+        streamStatus.textContent = res.data.error || "Speichern fehlgeschlagen.";
+      }
+    } catch {
+      streamStatus.className = "stream-status error";
+      streamStatus.textContent = "Keine Verbindung zum Server.";
+    } finally {
+      buttons.forEach((b) => (b.disabled = false));
+    }
+  }
+
+  streamForm.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const url = streamInput.value.trim();
+    if (!url) {
+      streamStatus.className = "stream-status error";
+      streamStatus.textContent = "Bitte einen Link eingeben – oder „Entfernen“ wählen.";
+      return;
+    }
+    saveStream(url);
+  });
+
+  $("#stream-clear").addEventListener("click", () => {
+    if (!streamInput.value && !streamStatus.classList.contains("ok")) return;
+    saveStream("");
+  });
 
   /* Bereits angemeldet? (z. B. nach Neuladen) */
   api("/api/admin/session").then((s) => {
