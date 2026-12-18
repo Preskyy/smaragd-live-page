@@ -1,0 +1,352 @@
+import express from "express";
+import { DatabaseSync } from "node:sqlite";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+/* ---------- Konfiguration (.env) ---------- */
+try { process.loadEnvFile(path.join(__dirname, ".env")); } catch { /* keine .env vorhanden */ }
+
+const PORT = Number(process.env.PORT) || 3000;
+const ADMIN_USER = process.env.ADMIN_USER || "Administrator";
+const ADMIN_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || "";
+const STREAM_URL = (process.env.STREAM_URL || "").trim();
+const COOKIE_SECURE = process.env.COOKIE_SECURE === "true";
+const SESSION_HOURS = 8;
+const COOKIE_NAME = "sid";
+
+if (!ADMIN_PASSWORD_HASH) {
+  console.warn("⚠  ADMIN_PASSWORD_HASH fehlt in .env – Admin-Login ist deaktiviert. (npm run hash-password)");
+}
+
+/* ---------- Datenbank ---------- */
+const dataDir = path.join(__dirname, "data");
+fs.mkdirSync(dataDir, { recursive: true });
+const db = new DatabaseSync(path.join(dataDir, "app.db"));
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  CREATE TABLE IF NOT EXISTS rsvps (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    attending  INTEGER NOT NULL CHECK (attending IN (0, 1)),
+    name       TEXT    NOT NULL,
+    email      TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    created_at TEXT    NOT NULL,
+    updated_at TEXT    NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    expires_at INTEGER NOT NULL
+  );
+`);
+
+const q = {
+  all: db.prepare("SELECT * FROM rsvps ORDER BY created_at DESC, id DESC"),
+  get: db.prepare("SELECT * FROM rsvps WHERE id = ?"),
+  byEmail: db.prepare("SELECT * FROM rsvps WHERE email = ?"),
+  insert: db.prepare("INSERT INTO rsvps (attending, name, email, created_at, updated_at) VALUES (?, ?, ?, ?, ?)"),
+  update: db.prepare("UPDATE rsvps SET attending = ?, name = ?, email = ?, updated_at = ? WHERE id = ?"),
+  remove: db.prepare("DELETE FROM rsvps WHERE id = ?"),
+  sessionAdd: db.prepare("INSERT INTO sessions (token_hash, expires_at) VALUES (?, ?)"),
+  sessionGet: db.prepare("SELECT expires_at FROM sessions WHERE token_hash = ?"),
+  sessionDel: db.prepare("DELETE FROM sessions WHERE token_hash = ?"),
+  sessionPurge: db.prepare("DELETE FROM sessions WHERE expires_at < ?"),
+};
+
+const toDto = (r) => ({
+  id: r.id,
+  attending: r.attending === 1,
+  name: r.name,
+  email: r.email,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+});
+
+/* ---------- Validierung ---------- */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function validateEntry(body) {
+  const errors = {};
+  const attending = body?.attending;
+  const name = String(body?.name ?? "").trim().replace(/\s+/g, " ");
+  const email = String(body?.email ?? "").trim().toLowerCase();
+
+  if (attending !== "yes" && attending !== "no") errors.attending = "Bitte wählen Sie eine Option.";
+  if (name.length < 2 || name.length > 120) errors.name = "Bitte geben Sie Ihren Vor- und Nachnamen ein.";
+  if (!EMAIL_RE.test(email) || email.length > 254) errors.email = "Bitte geben Sie eine gültige E-Mail-Adresse ein.";
+
+  return { errors, value: { attending: attending === "yes" ? 1 : 0, name, email } };
+}
+
+/* ---------- Passwort & Sessions ---------- */
+// Format: scrypt$<salt hex>$<hash hex>
+function verifyPassword(password, stored) {
+  const [algo, saltHex, hashHex] = String(stored).split("$");
+  if (algo !== "scrypt" || !saltHex || !hashHex) return false;
+  const expected = Buffer.from(hashHex, "hex");
+  const actual = crypto.scryptSync(String(password), Buffer.from(saltHex, "hex"), expected.length);
+  return crypto.timingSafeEqual(actual, expected);
+}
+
+function safeEqual(a, b) {
+  const ha = crypto.createHash("sha256").update(String(a)).digest();
+  const hb = crypto.createHash("sha256").update(String(b)).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
+const hashToken = (t) => crypto.createHash("sha256").update(t).digest("hex");
+
+function readCookie(req, name) {
+  const header = req.headers.cookie || "";
+  for (const part of header.split(";")) {
+    const [k, ...v] = part.trim().split("=");
+    if (k === name) return decodeURIComponent(v.join("="));
+  }
+  return null;
+}
+
+function setSessionCookie(res, token, maxAgeSec) {
+  const attrs = [
+    `${COOKIE_NAME}=${token}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Strict",
+    `Max-Age=${maxAgeSec}`,
+  ];
+  if (COOKIE_SECURE) attrs.push("Secure");
+  res.setHeader("Set-Cookie", attrs.join("; "));
+}
+
+function isAuthenticated(req) {
+  const token = readCookie(req, COOKIE_NAME);
+  if (!token) return false;
+  const row = q.sessionGet.get(hashToken(token));
+  return !!row && row.expires_at > Date.now();
+}
+
+function requireAdmin(req, res, next) {
+  if (!isAuthenticated(req)) return res.status(401).json({ error: "Nicht angemeldet." });
+  next();
+}
+
+setInterval(() => q.sessionPurge.run(Date.now()), 60 * 60 * 1000).unref();
+
+/* ---------- Einfaches Rate-Limiting (In-Memory) ---------- */
+function rateLimit({ windowMs, max }) {
+  const hits = new Map();
+  setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of hits) if (v.reset < now) hits.delete(k);
+  }, windowMs).unref();
+
+  return {
+    check(key) {
+      const now = Date.now();
+      const entry = hits.get(key);
+      if (!entry || entry.reset < now) return true;
+      return entry.count < max;
+    },
+    hit(key) {
+      const now = Date.now();
+      const entry = hits.get(key);
+      if (!entry || entry.reset < now) hits.set(key, { count: 1, reset: now + windowMs });
+      else entry.count++;
+    },
+    clear(key) { hits.delete(key); },
+  };
+}
+
+const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5 });
+const rsvpLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: 20 });
+
+/* ---------- App ---------- */
+const app = express();
+app.disable("x-powered-by");
+if (process.env.TRUST_PROXY === "true") app.set("trust proxy", 1);
+
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader(
+    "Content-Security-Policy",
+    [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self'",
+      "img-src 'self' data:",
+      "media-src 'self' https: blob:",
+      "connect-src 'self' https:",
+      "frame-src https:",
+      "worker-src 'self' blob:",
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+    ].join("; ")
+  );
+  next();
+});
+
+app.use(express.json({ limit: "10kb" }));
+
+// Schutz gegen Cross-Site-Requests: schreibende API-Aufrufe nur als JSON und von derselben Origin.
+app.use("/api", (req, res, next) => {
+  if (req.method === "GET") return next();
+  if (!req.is("application/json")) return res.status(415).json({ error: "JSON erwartet." });
+  const origin = req.headers.origin;
+  let originHost = null;
+  try { originHost = origin ? new URL(origin).host : null; } catch { originHost = "invalid"; }
+  if (origin && originHost !== req.headers.host) {
+    return res.status(403).json({ error: "Ungültige Herkunft." });
+  }
+  next();
+});
+
+/* Öffentlich: Teilnahmebestätigung */
+app.post("/api/rsvp", (req, res) => {
+  const ip = req.ip;
+  if (!rsvpLimiter.check(ip)) return res.status(429).json({ error: "Zu viele Anfragen. Bitte später erneut versuchen." });
+  rsvpLimiter.hit(ip);
+
+  // Honeypot: Bots füllen das versteckte Feld aus – Erfolg vortäuschen, nichts speichern.
+  if (req.body?.website) return res.status(201).json({ ok: true });
+
+  if (req.body?.privacy !== true) {
+    return res.status(400).json({ errors: { privacy: "Bitte bestätigen Sie den Datenschutzhinweis." } });
+  }
+
+  const { errors, value } = validateEntry(req.body);
+  if (Object.keys(errors).length) return res.status(400).json({ errors });
+
+  const now = new Date().toISOString();
+  const existing = q.byEmail.get(value.email);
+  if (existing) {
+    q.update.run(value.attending, value.name, value.email, now, existing.id);
+    return res.status(200).json({ ok: true, updated: true });
+  }
+  q.insert.run(value.attending, value.name, value.email, now, now);
+  res.status(201).json({ ok: true, updated: false });
+});
+
+/* Öffentlich: Stream-Konfiguration */
+app.get("/api/stream", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ url: STREAM_URL || null });
+});
+
+/* Admin: Login / Logout / Session */
+app.post("/api/admin/login", (req, res) => {
+  const ip = req.ip;
+  if (!loginLimiter.check(ip)) {
+    return res.status(429).json({ error: "Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen." });
+  }
+  const { username, password } = req.body || {};
+  const ok =
+    ADMIN_PASSWORD_HASH &&
+    safeEqual(username ?? "", ADMIN_USER) &&
+    verifyPassword(password ?? "", ADMIN_PASSWORD_HASH);
+
+  if (!ok) {
+    loginLimiter.hit(ip);
+    return res.status(401).json({ error: "Benutzername oder Passwort ist falsch." });
+  }
+
+  loginLimiter.clear(ip);
+  const token = crypto.randomBytes(32).toString("base64url");
+  q.sessionAdd.run(hashToken(token), Date.now() + SESSION_HOURS * 3600 * 1000);
+  setSessionCookie(res, token, SESSION_HOURS * 3600);
+  res.json({ ok: true });
+});
+
+app.post("/api/admin/logout", (req, res) => {
+  const token = readCookie(req, COOKIE_NAME);
+  if (token) q.sessionDel.run(hashToken(token));
+  setSessionCookie(res, "", 0);
+  res.json({ ok: true });
+});
+
+app.get("/api/admin/session", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ authenticated: isAuthenticated(req) });
+});
+
+/* Admin: CRUD */
+app.use("/api/admin/rsvps", requireAdmin, (req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
+
+app.get("/api/admin/rsvps", (req, res) => {
+  res.json(q.all.all().map(toDto));
+});
+
+app.post("/api/admin/rsvps", (req, res) => {
+  const { errors, value } = validateEntry(req.body);
+  if (Object.keys(errors).length) return res.status(400).json({ errors });
+  if (q.byEmail.get(value.email)) {
+    return res.status(409).json({ errors: { email: "Diese E-Mail-Adresse ist bereits eingetragen." } });
+  }
+  const now = new Date().toISOString();
+  const info = q.insert.run(value.attending, value.name, value.email, now, now);
+  res.status(201).json(toDto(q.get.get(info.lastInsertRowid)));
+});
+
+app.put("/api/admin/rsvps/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const current = q.get.get(id);
+  if (!current) return res.status(404).json({ error: "Eintrag nicht gefunden." });
+
+  const { errors, value } = validateEntry(req.body);
+  if (Object.keys(errors).length) return res.status(400).json({ errors });
+  const clash = q.byEmail.get(value.email);
+  if (clash && clash.id !== id) {
+    return res.status(409).json({ errors: { email: "Diese E-Mail-Adresse ist bereits eingetragen." } });
+  }
+  q.update.run(value.attending, value.name, value.email, new Date().toISOString(), id);
+  res.json(toDto(q.get.get(id)));
+});
+
+app.delete("/api/admin/rsvps/:id", (req, res) => {
+  const info = q.remove.run(Number(req.params.id));
+  if (!info.changes) return res.status(404).json({ error: "Eintrag nicht gefunden." });
+  res.status(204).end();
+});
+
+app.get("/api/admin/export.csv", requireAdmin, (req, res) => {
+  // Schutz vor Formel-Injection in Excel
+  const cell = (v) => {
+    let s = String(v ?? "");
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+  const fmt = (iso) => new Date(iso).toLocaleString("de-DE", { timeZone: "Europe/Berlin" });
+  const lines = [["Status", "Vor- und Nachname", "E-Mail", "Zeitstempel"].map(cell).join(";")];
+  for (const r of q.all.all()) {
+    lines.push([r.attending ? "Ja" : "Nein", r.name, r.email, fmt(r.created_at)].map(cell).join(";"));
+  }
+  const date = new Date().toISOString().slice(0, 10);
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="teilnehmer-${date}.csv"`);
+  res.setHeader("Cache-Control", "no-store");
+  res.send("\uFEFF" + lines.join("\r\n"));
+});
+
+app.use("/api", (req, res) => res.status(404).json({ error: "Nicht gefunden." }));
+
+/* Statische Dateien */
+app.get("/vendor/hls.min.js", (req, res) => {
+  res.setHeader("Cache-Control", "public, max-age=604800");
+  res.sendFile(path.join(__dirname, "node_modules/hls.js/dist/hls.min.js"));
+});
+app.get("/", (req, res) => res.redirect(302, "/livestream/"));
+app.use(express.static(path.join(__dirname, "public"), { extensions: ["html"], maxAge: "5m" }));
+app.use((req, res) => res.status(404).type("text/plain").send("Seite nicht gefunden."));
+
+app.listen(PORT, () => {
+  console.log(`✓ Server läuft auf http://localhost:${PORT}`);
+  console.log(`  Anmeldung:   http://localhost:${PORT}/management/`);
+  console.log(`  Livestream:  http://localhost:${PORT}/livestream/`);
+  console.log(`  STREAM_URL:  ${STREAM_URL || "(nicht gesetzt)"}`);
+});

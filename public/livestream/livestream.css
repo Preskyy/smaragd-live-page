@@ -1,0 +1,67 @@
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: #000;
+  color: #d8d8d8;
+  font: 400 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+.stage {
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* 16:9, so groß wie der Viewport erlaubt */
+.player {
+  position: relative;
+  width: min(100vw, calc(100vh * 16 / 9));
+  width: min(100vw, calc(100dvh * 16 / 9));
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+
+.player video,
+.player iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #000;
+}
+
+.player video[hidden] { display: none; }
+
+.waiting {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  text-align: center;
+  font-size: clamp(1rem, 2.2vw, 1.5rem);
+  font-weight: 300;
+  letter-spacing: .02em;
+  color: #9a9a9a;
+  animation: breathe 4s ease-in-out infinite;
+}
+.waiting[hidden] { display: none; }
+
+@keyframes breathe {
+  0%, 100% { opacity: .55; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .waiting { animation: none; }
+}
+
+/* Vollbild auf dem Player-Container */
+.player:fullscreen { width: 100vw; height: 100vh; aspect-ratio: auto; }
+.player:fullscreen video { object-fit: contain; }

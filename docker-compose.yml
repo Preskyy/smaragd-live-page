@@ -1,0 +1,24 @@
+# Läuft hinter dem bestehenden nginx-proxy + acme-companion auf dem Hetzner-Server.
+services:
+  live:
+    build: .
+    container_name: smaragd_live
+    restart: always
+    env_file: .env
+    environment:
+      PORT: "3000"
+      COOKIE_SECURE: "true"
+      TRUST_PROXY: "true"
+      VIRTUAL_HOST: live.smaragdmedia.tv
+      VIRTUAL_PORT: "3000"
+      LETSENCRYPT_HOST: live.smaragdmedia.tv
+    volumes:
+      - ./data:/app/data
+    networks:
+      - proxy
+    mem_limit: 256m
+
+networks:
+  proxy:
+    external: true
+    name: smaragd-hub_hub_network

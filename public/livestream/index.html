@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Livestream</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#000000">
+  <link rel="stylesheet" href="/livestream/livestream.css">
+  <script src="/vendor/hls.min.js" defer></script>
+  <script src="/livestream/livestream.js" defer></script>
+</head>
+<body>
+  <main class="stage">
+    <div class="player" id="player">
+      <video id="video" playsinline controls preload="none" hidden></video>
+      <div class="waiting" id="waiting" role="status">Die Liveübertragung beginnt in Kürze</div>
+    </div>
+  </main>
+</body>
+</html>

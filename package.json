@@ -1,0 +1,20 @@
+{
+  "name": "smaragd-live",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Anmeldung & Livestream für eine geschlossene Veranstaltung",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch server.js",
+    "hash-password": "node scripts/hash-password.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "hls.js": "^1.7.5"
+  }
+}

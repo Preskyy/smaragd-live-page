@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kondolenzveranstaltung Hans Peter Stihl – 22.01.2027</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light dark">
+  <script src="/assets/theme.js"></script>
+  <link rel="stylesheet" href="/management/management.css">
+  <script src="/management/management.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <button type="button" class="link-btn" id="admin-open">Admin</button>
+    <button type="button" class="link-btn hidden" id="admin-logout">Abmelden</button>
+    <button type="button" class="icon-btn" data-theme-toggle aria-label="Design wechseln">
+      <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>
+    </button>
+  </header>
+
+  <!-- ================= Öffentlicher Bereich ================= -->
+  <main id="public-view" class="page">
+    <h1>Kondolenzveranstaltung Hans Peter Stihl<span class="sep"> ; </span><span class="nowrap">22.01.2027</span></h1>
+
+    <div class="info">
+      <section>
+        <h2>Rahmenbedingungen</h2>
+        <dl>
+          <dt>Datum</dt><dd>22.01.2027</dd>
+          <dt>Uhrzeit</dt><dd>13:00 – 14:30 Uhr</dd>
+          <dt>Ort</dt><dd>Bürgerzentrum in Waiblingen (Ghibellinensaal)</dd>
+          <dt>Adresse</dt><dd>An der Talaue 4, 71334 Waiblingen</dd>
+        </dl>
+      </section>
+
+      <section>
+        <h2>Ghibellinensaal</h2>
+        <ul>
+          <li>700 qm</li>
+          <li>1000 Personen</li>
+          <li>Verschiedene Ebenen</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Anlass</h2>
+        <ul>
+          <li>Gedenkfeier Hans Peter Stihl</li>
+        </ul>
+      </section>
+    </div>
+
+    <section class="rsvp" aria-labelledby="rsvp-title">
+      <h2 id="rsvp-title">Teilnahmebestätigung</h2>
+
+      <form id="rsvp-form" novalidate>
+        <fieldset>
+          <legend>Teilnahme<span class="req">*</span></legend>
+          <div class="choice">
+            <label><input type="radio" name="attending" value="yes" required> <span>Ja, ich nehme teil</span></label>
+            <label><input type="radio" name="attending" value="no"> <span>Nein, ich kann leider nicht</span></label>
+          </div>
+          <p class="error" data-error="attending"></p>
+        </fieldset>
+
+        <div class="field">
+          <label for="name">Vor- und Nachname<span class="req">*</span></label>
+          <input id="name" name="name" type="text" autocomplete="name" maxlength="120" required>
+          <p class="error" data-error="name"></p>
+        </div>
+
+        <div class="field">
+          <label for="email">E-Mail<span class="req">*</span></label>
+          <input id="email" name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required>
+          <p class="error" data-error="email"></p>
+        </div>
+
+        <div class="hp" aria-hidden="true">
+          <label for="website">Website</label>
+          <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
+        </div>
+
+        <div class="field check">
+          <label>
+            <input type="checkbox" name="privacy" required>
+            <span><strong>Datenschutz<span class="req">*</span></strong> – Ich bin einverstanden, dass meine Angaben
+            ausschließlich zur Organisation dieser Veranstaltung verarbeitet und anschließend gelöscht werden.</span>
+          </label>
+          <p class="error" data-error="privacy"></p>
+        </div>
+
+        <button type="submit" class="btn primary">Absenden</button>
+        <p class="form-message" role="alert" id="rsvp-message"></p>
+      </form>
+
+      <div class="confirmation hidden" id="rsvp-done" tabindex="-1">
+        <p class="confirmation-title" id="rsvp-done-title">Vielen Dank.</p>
+        <p id="rsvp-done-text">Ihre Rückmeldung wurde gespeichert.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= Admin-Bereich ================= -->
+  <main id="admin-view" class="page wide hidden">
+    <div class="admin-head">
+      <h1>Teilnehmerliste</h1>
+      <div class="admin-actions">
+        <a class="btn" href="/api/admin/export.csv" download>CSV-Export</a>
+        <button type="button" class="btn primary" id="entry-new">Eintrag hinzufügen</button>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div><span id="count-all">0</span>Gesamt</div>
+      <div><span id="count-yes">0</span>Zusagen</div>
+      <div><span id="count-no">0</span>Absagen</div>
+    </div>
+
+    <div class="toolbar">
+      <div class="segmented" role="group" aria-label="Filter">
+        <button type="button" data-filter="all" aria-pressed="true">Alle</button>
+        <button type="button" data-filter="yes" aria-pressed="false">Ja</button>
+        <button type="button" data-filter="no" aria-pressed="false">Nein</button>
+      </div>
+      <input type="search" id="search" placeholder="Suchen nach Name oder E-Mail" aria-label="Suchen">
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Status</th>
+            <th>Vor- und Nachname</th>
+            <th>E-Mail</th>
+            <th>Zeitstempel</th>
+            <th class="actions-col"><span class="sr-only">Aktionen</span></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p class="empty hidden" id="empty">Keine Einträge.</p>
+    </div>
+  </main>
+
+  <!-- ================= Dialoge ================= -->
+  <dialog id="login-dialog" aria-labelledby="login-title">
+    <form id="login-form" novalidate>
+      <h2 id="login-title">Admin-Anmeldung</h2>
+      <div class="field">
+        <label for="login-user">Benutzername</label>
+        <input id="login-user" name="username" type="text" autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label for="login-pass">Passwort</label>
+        <input id="login-pass" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <p class="form-message" role="alert" id="login-message"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Anmelden</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="entry-dialog" aria-labelledby="entry-title">
+    <form id="entry-form" novalidate>
+      <h2 id="entry-title">Eintrag bearbeiten</h2>
+      <fieldset>
+        <legend>Status</legend>
+        <div class="choice inline">
+          <label><input type="radio" name="attending" value="yes" required> <span>Ja</span></label>
+          <label><input type="radio" name="attending" value="no"> <span>Nein</span></label>
+        </div>
+        <p class="error" data-error="attending"></p>
+      </fieldset>
+      <div class="field">
+        <label for="entry-name">Vor- und Nachname</label>
+        <input id="entry-name" name="name" type="text" maxlength="120" required>
+        <p class="error" data-error="name"></p>
+      </div>
+      <div class="field">
+        <label for="entry-email">E-Mail</label>
+        <input id="entry-email" name="email" type="email" maxlength="254" required>
+        <p class="error" data-error="email"></p>
+      </div>
+      <p class="form-message" role="alert" id="entry-message"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title">Eintrag löschen?</h2>
+      <p id="confirm-text"></p>
+      <div class="dialog-actions">
+        <button type="submit" class="btn" value="cancel">Abbrechen</button>
+        <button type="submit" class="btn danger" value="confirm">Löschen</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
