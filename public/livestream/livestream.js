@@ -158,4 +158,15 @@ video.addEventListener("dblclick", () => {
   else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
 });
 
+/* ---------- Aktuelle Uhrzeit (zeigt, dass die Seite nicht hängt) ---------- */
+const clock = document.getElementById("clock");
+const clockFmt = new Intl.DateTimeFormat("de-DE", {
+  hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Europe/Berlin",
+});
+function tick() {
+  clock.textContent = clockFmt.format(new Date()) + " Uhr";
+  setTimeout(tick, 1000 - (Date.now() % 1000));
+}
+tick();
+
 poll();

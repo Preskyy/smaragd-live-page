@@ -14,7 +14,13 @@
   <main class="stage">
     <div class="player" id="player">
       <video id="video" playsinline controls preload="none" hidden></video>
-      <div class="waiting" id="waiting" role="status">Die Liveübertragung beginnt in Kürze</div>
+      <div class="waiting" id="waiting">
+        <img src="/assets/hans-peter-stihl.jpg" alt="Hans Peter Stihl" width="401" height="560">
+        <p class="waiting-name">Hans Peter Stihl</p>
+        <p class="waiting-years">1932 – 2026</p>
+        <p class="waiting-text" role="status">Die Liveübertragung startet in Kürze</p>
+        <p class="clock" id="clock" aria-label="Aktuelle Uhrzeit"></p>
+      </div>
       <div class="consent" id="consent" hidden>
         <button type="button" class="consent-btn" id="consent-btn">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>

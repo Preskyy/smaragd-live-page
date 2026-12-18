@@ -221,3 +221,12 @@ dialog p { margin: 0; color: var(--muted); }
 .stream-status { margin: 0; font-size: .875rem; color: var(--muted); }
 .stream-status.ok::before { content: "● "; color: var(--brand); }
 .stream-status.error { color: var(--danger); }
+
+/* ---------- Ablauf ---------- */
+.agenda { margin: 0; padding: 0; list-style: none; }
+.agenda li { display: grid; grid-template-columns: 5.5rem 1fr; gap: 0 1rem; padding: .3rem 0; }
+.agenda li > :first-child { color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; padding-top: .1rem; }
+.agenda small { display: block; color: var(--muted); font-size: .85rem; }
+@media (min-width: 600px) {
+  .agenda li { grid-template-columns: 7.5rem 1fr; }
+}
