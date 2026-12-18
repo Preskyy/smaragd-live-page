@@ -53,6 +53,7 @@ h2 { font-size: .78rem; text-transform: uppercase; letter-spacing: .12em; color:
 .hidden { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .nowrap { white-space: nowrap; }
+.h1-line { display: block; }
 .sep { color: var(--muted); font-weight: 400; }
 
 /* ---------- Topbar ---------- */
