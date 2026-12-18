@@ -25,6 +25,15 @@ const CONFIG = {
   YOUTUBE_VIDEO_ID: "VIDEO_ID",
 };
 
+// Pro Seite überschreibbar über Attribute am <body>, z. B.
+//   <body data-event-id="management-2027" data-youtube-id="abc123">
+(function applyPageOverrides() {
+  const d = document.body.dataset;
+  if (d.eventId) CONFIG.EVENT_ID = d.eventId;
+  if (d.youtubeId) CONFIG.YOUTUBE_VIDEO_ID = d.youtubeId;
+  if (d.endpoint) CONFIG.ENDPOINT_URL = d.endpoint;
+})();
+
 /* ----------------------------------------------------------
    Anmeldung
    ---------------------------------------------------------- */

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Management-Event – Smaragd Medien Live</title>
+  <meta name="description" content="Live-Event der Smaragd Medien GmbH – jetzt anmelden und den Livestream verfolgen.">
+  <meta name="theme-color" content="#0b0f0e">
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="../styles.css">
+  <script src="../script.js" defer></script>
+</head>
+<body data-event-id="management-2027-03-15">
+  <a class="skip-link" href="#anmeldung">Zur Anmeldung springen</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="https://smaragdmedia.tv" class="logo" aria-label="Smaragd Medien GmbH – Startseite">
+        <!-- Logo-Platzhalter: durch <img src="logo.svg" alt="Smaragd Medien" width="140" height="32"> ersetzen -->
+        <span class="logo-mark" aria-hidden="true"></span>
+        <span class="logo-text">Smaragd Medien</span>
+      </a>
+      <span class="live-badge" aria-hidden="true"><span class="dot"></span>Live</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- HERO -->
+    <section class="hero">
+      <div class="container">
+        <p class="eyebrow">Einladung</p>
+        <h1>Management-Event Platzhalter</h1>
+        <ul class="meta" aria-label="Termin">
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+            <time datetime="2027-03-15">Montag, 15. März 2027</time>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <span>18:00 – 20:00 Uhr (MEZ)</span>
+          </li>
+        </ul>
+        <p class="lead">
+          Wir laden Sie herzlich zu unserer Veranstaltung ein. Erleben Sie spannende Einblicke,
+          Gespräche und Neuigkeiten – vor Ort oder bequem im Livestream. Bitte geben Sie uns
+          kurz Bescheid, ob Sie dabei sind.
+        </p>
+        <div class="hero-actions">
+          <a href="#anmeldung" class="btn btn-primary">Jetzt zu- oder absagen</a>
+          <a href="#livestream" class="btn btn-ghost">Zum Livestream</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ANMELDUNG -->
+    <section id="anmeldung" class="section">
+      <div class="container narrow">
+        <h2>Anmeldung</h2>
+        <p class="section-intro">Ihre Rückmeldung hilft uns bei der Planung.</p>
+
+        <form id="rsvp-form" class="card" novalidate>
+          <fieldset class="toggle-group">
+            <legend>Nehmen Sie teil?</legend>
+            <div class="toggle">
+              <input type="radio" id="att-yes" name="attending" value="yes" required>
+              <label for="att-yes">Ja, ich nehme teil</label>
+              <input type="radio" id="att-no" name="attending" value="no">
+              <label for="att-no">Nein, ich kann leider nicht</label>
+            </div>
+            <p class="field-error" data-error-for="attending" hidden>Bitte wählen Sie eine Option.</p>
+          </fieldset>
+
+          <div class="field">
+            <label for="email">E-Mail-Adresse <span class="req" aria-hidden="true">*</span></label>
+            <input type="email" id="email" name="email" autocomplete="email" inputmode="email"
+                   placeholder="name@beispiel.de" required maxlength="254">
+            <p class="field-error" data-error-for="email" hidden>Bitte geben Sie eine gültige E-Mail-Adresse ein.</p>
+          </div>
+
+          <div class="field">
+            <label for="name">Name <span class="optional">(optional)</span></label>
+            <input type="text" id="name" name="name" autocomplete="name" placeholder="Vor- und Nachname" maxlength="120">
+          </div>
+
+          <!-- Honeypot gegen Spam-Bots: für Menschen unsichtbar -->
+          <div class="hp" aria-hidden="true">
+            <label for="website">Website</label>
+            <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
+          </div>
+
+          <div class="field checkbox">
+            <input type="checkbox" id="privacy" name="privacy" required>
+            <label for="privacy">
+              Ich willige ein, dass meine Angaben ausschließlich zur Organisation dieser Veranstaltung
+              verarbeitet und danach gelöscht werden. Weitere Informationen in der
+              <a href="https://smaragdmedia.tv/datenschutz" target="_blank" rel="noopener">Datenschutzerklärung</a>.
+              <span class="req" aria-hidden="true">*</span>
+            </label>
+          </div>
+          <p class="field-error" data-error-for="privacy" hidden>Bitte bestätigen Sie den Datenschutzhinweis.</p>
+
+          <button type="submit" class="btn btn-primary btn-block" id="submit-btn">
+            <span class="btn-label">Rückmeldung absenden</span>
+            <span class="spinner" aria-hidden="true"></span>
+          </button>
+
+          <p class="form-status" id="form-status" role="status" aria-live="polite"></p>
+        </form>
+
+        <div class="card success" id="rsvp-success" hidden tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg>
+          <h3 id="success-title">Vielen Dank!</h3>
+          <p id="success-text">Ihre Rückmeldung ist bei uns eingegangen.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIVESTREAM -->
+    <section id="livestream" class="section">
+      <div class="container">
+        <h2>Livestream</h2>
+        <p class="section-intro">Der Stream startet zum Veranstaltungsbeginn.</p>
+
+        <div class="video" id="video">
+          <div class="video-consent" id="video-consent">
+            <svg class="play-icon" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30"/><path d="M26 21v22l18-11z"/></svg>
+            <p>
+              Mit dem Laden des Videos akzeptieren Sie die
+              <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Datenschutzerklärung von YouTube (Google)</a>.
+            </p>
+            <button type="button" class="btn btn-primary" id="load-stream">Livestream laden</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>&copy; <span id="year">2026</span> Smaragd Medien GmbH</p>
+      <nav aria-label="Rechtliches">
+        <a href="https://smaragdmedia.tv/impressum">Impressum</a>
+        <a href="https://smaragdmedia.tv/datenschutz">Datenschutz</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
