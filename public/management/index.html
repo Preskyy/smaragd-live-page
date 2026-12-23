@@ -7,8 +7,8 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="color-scheme" content="light dark">
   <script src="/assets/theme.js"></script>
-  <link rel="stylesheet" href="/management/management.css?v=5">
-  <script src="/management/management.js?v=4" defer></script>
+  <link rel="stylesheet" href="/management/management.css?v=6">
+  <script src="/management/management.js?v=5" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -143,6 +143,68 @@
       </form>
     </section>
 
+    <details class="panel mail-panel" id="mail-panel">
+      <summary class="stream-head">
+        <h2 id="mail-title">Rundmail an alle Zusagen</h2>
+        <span class="panel-note" id="mail-count"></span>
+      </summary>
+      <p class="notice hidden" id="mail-unconfigured">Der Mailversand ist noch nicht eingerichtet. Texte können vorbereitet und geprüft werden, Senden ist erst nach Einrichtung möglich.</p>
+      <form id="mail-form" novalidate>
+        <div class="field">
+          <label for="mail-subject">Betreff</label>
+          <input id="mail-subject" name="subject" type="text" maxlength="200" autocomplete="off">
+          <p class="error" data-error="subject"></p>
+        </div>
+        <div class="field">
+          <div class="label-row">
+            <label for="mail-text">Text</label>
+            <button type="button" class="link-btn" id="mail-insert-name">[NAME] einfügen</button>
+          </div>
+          <textarea id="mail-text" name="text" rows="10" maxlength="20000"></textarea>
+          <p class="hint-text"><code>[NAME]</code> wird für jeden Empfänger durch seinen Nachnamen ersetzt, z. B. „Vielen Dank [NAME]“ → „Vielen Dank Müller“. Jede Mail geht einzeln raus, niemand sieht die anderen Empfänger.</p>
+          <p class="error" data-error="text"></p>
+        </div>
+
+        <div class="field">
+          <label for="mail-test-to">Testmail an</label>
+          <div class="stream-row">
+            <input id="mail-test-to" name="to" type="email" inputmode="email" autocomplete="email" placeholder="ihre@adresse.de">
+            <button type="button" class="btn" id="mail-test">Testmail senden</button>
+          </div>
+          <p class="error" data-error="to"></p>
+          <p class="stream-status" id="mail-test-status" role="status"></p>
+        </div>
+
+        <div>
+          <button type="submit" class="btn primary" id="mail-check">Prüfen</button>
+        </div>
+        <p class="form-message" role="alert" id="mail-message"></p>
+      </form>
+
+      <div class="mail-preview hidden" id="mail-preview">
+        <p class="mail-summary" id="mail-summary"></p>
+        <div class="mail-sample">
+          <p class="mail-sample-meta">Beispiel für <strong id="mail-sample-to"></strong></p>
+          <p class="mail-sample-subject" id="mail-sample-subject"></p>
+          <pre class="mail-sample-text" id="mail-sample-text"></pre>
+        </div>
+        <details class="mail-recipients">
+          <summary id="mail-recipients-summary">Alle Empfänger anzeigen</summary>
+          <table>
+            <thead><tr><th>Name</th><th>E-Mail</th><th>[NAME] wird zu</th></tr></thead>
+            <tbody id="mail-recipients"></tbody>
+          </table>
+        </details>
+        <button type="button" class="btn primary" id="mail-send">Senden</button>
+      </div>
+
+      <div class="mail-progress hidden" id="mail-progress" role="status">
+        <div class="bar"><span id="mail-bar"></span></div>
+        <p id="mail-progress-text"></p>
+        <ul class="mail-failed" id="mail-failed"></ul>
+      </div>
+    </details>
+
     <div class="stats">
       <div><span id="count-all">0</span>Gesamt</div>
       <div><span id="count-yes">0</span>Zusagen</div>
@@ -238,6 +300,17 @@
       <div class="dialog-actions">
         <button type="button" class="btn" data-close>Abbrechen</button>
         <button type="submit" class="btn primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="mail-confirm-dialog" aria-labelledby="mail-confirm-title">
+    <form method="dialog">
+      <h2 id="mail-confirm-title">Wirklich an alle senden?</h2>
+      <p id="mail-confirm-text"></p>
+      <div class="dialog-actions">
+        <button type="submit" class="btn" value="cancel">Abbrechen</button>
+        <button type="submit" class="btn primary" value="confirm">Ja, jetzt senden</button>
       </div>
     </form>
   </dialog>

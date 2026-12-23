@@ -141,7 +141,7 @@ function focusFirstError(form, errors) {
 
   async function enterAdmin() {
     setMode(true);
-    await Promise.all([load(), loadStream()]);
+    await Promise.all([load(), loadStream(), loadMail()]);
   }
 
   function handleUnauthorized(res) {
@@ -200,6 +200,7 @@ function focusFirstError(form, errors) {
     $("#count-all").textContent = all.length;
     $("#count-yes").textContent = yes;
     $("#count-no").textContent = all.length - yes;
+    $("#mail-count").textContent = `${yes === 1 ? "1 Empfänger" : `${yes} Empfänger`} mit Status „Ja“`;
 
     const term = state.search.toLowerCase();
     const rows = all.filter((e) => {
@@ -412,6 +413,226 @@ function focusFirstError(form, errors) {
     if (!streamInput.value && !streamStatus.classList.contains("ok")) return;
     saveStream("");
   });
+
+  /* --- Rundmail an alle Zusagen --- */
+  const mailForm = $("#mail-form");
+  const mailSubject = $("#mail-subject");
+  const mailText = $("#mail-text");
+  const mailPreview = $("#mail-preview");
+  const mailProgress = $("#mail-progress");
+  const mailConfirm = $("#mail-confirm-dialog");
+  const DRAFT_KEY = "mail-draft";
+  const mail = { configured: false, recipients: [], checked: null, polling: null };
+
+  // [NAME] -> Nachname: letztes Wort, inkl. Namenszusätzen wie „von“, „van der“, „de“
+  const NAME_PARTICLES = new Set(["von", "vom", "van", "der", "den", "de", "du", "da", "di", "la", "le", "ten", "ter", "zu", "zum", "zur", "y"]);
+  function lastName(name) {
+    const parts = String(name).trim().split(/\s+/).filter(Boolean);
+    let i = parts.length - 1;
+    while (i > 0 && NAME_PARTICLES.has(parts[i - 1].toLowerCase()) && parts[i - 1] === parts[i - 1].toLowerCase()) i--;
+    return parts.slice(Math.max(i, 0)).join(" ");
+  }
+  const personalize = (text, name) => text.replace(/\[NAME\]/gi, () => lastName(name));
+  const plural = (n) => (n === 1 ? "1 Empfänger" : `${n} Empfänger`);
+
+  // Entwurf lokal merken, damit beim Neuladen nichts verloren geht
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "{}");
+    mailSubject.value = d.subject || "";
+    mailText.value = d.text || "";
+    $("#mail-test-to").value = d.to || "";
+  } catch { /* ignorieren */ }
+
+  function saveDraft() {
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({
+        subject: mailSubject.value, text: mailText.value, to: $("#mail-test-to").value,
+      }));
+    } catch { /* ignorieren */ }
+  }
+
+  function invalidatePreview() {
+    mail.checked = null;
+    mailPreview.classList.add("hidden");
+  }
+
+  mailForm.addEventListener("input", () => {
+    saveDraft();
+    invalidatePreview();
+  });
+
+  $("#mail-insert-name").addEventListener("click", () => {
+    const { selectionStart: a, selectionEnd: b, value } = mailText;
+    mailText.value = value.slice(0, a) + "[NAME]" + value.slice(b);
+    mailText.focus();
+    mailText.setSelectionRange(a + 6, a + 6);
+    mailForm.dispatchEvent(new Event("input"));
+  });
+
+  function readMail() {
+    return { subject: mailSubject.value.trim(), text: mailText.value.trim() };
+  }
+
+  function validateMail(v) {
+    const e = {};
+    if (!v.subject) e.subject = "Bitte einen Betreff eingeben.";
+    if (!v.text) e.text = "Bitte einen Text eingeben.";
+    return e;
+  }
+
+  function renderMailMeta() {
+    $("#mail-count").textContent = `${plural(mail.recipients.length)} mit Status „Ja“`;
+    $("#mail-unconfigured").classList.toggle("hidden", mail.configured);
+    $("#mail-test").disabled = !mail.configured;
+  }
+
+  async function loadMail() {
+    const res = await api("/api/admin/mail");
+    if (!res.ok) return;
+    mail.configured = res.data.configured;
+    mail.recipients = res.data.recipients || [];
+    renderMailMeta();
+    if (res.data.job) showJob(res.data.job);
+  }
+
+  /* Testmail */
+  $("#mail-test").addEventListener("click", async () => {
+    const status = $("#mail-test-status");
+    const value = readMail();
+    const to = $("#mail-test-to").value.trim();
+    const errors = validateMail(value);
+    if (!EMAIL_RE.test(to)) errors.to = "Bitte eine gültige E-Mail-Adresse eingeben.";
+    showErrors(mailForm, errors);
+    status.textContent = "";
+    if (Object.keys(errors).length) return focusFirstError(mailForm, errors);
+
+    const btn = $("#mail-test");
+    btn.disabled = true;
+    status.className = "stream-status";
+    status.textContent = "Wird gesendet …";
+    try {
+      const sampleName = mail.recipients[0]?.name || "Mustermann";
+      const res = await api("/api/admin/mail/test", { method: "POST", body: { ...value, to, sampleName } });
+      if (handleUnauthorized(res)) return;
+      if (res.ok) {
+        status.className = "stream-status ok";
+        status.textContent = `Testmail an ${to} gesendet ([NAME] = „${lastName(sampleName)}“, Betreff mit [TEST] markiert).`;
+      } else if (res.data.errors) {
+        status.textContent = "";
+        showErrors(mailForm, res.data.errors);
+      } else {
+        status.className = "stream-status error";
+        status.textContent = res.data.error || "Versand fehlgeschlagen.";
+      }
+    } catch {
+      status.className = "stream-status error";
+      status.textContent = "Keine Verbindung zum Server.";
+    } finally {
+      btn.disabled = !mail.configured;
+    }
+  });
+
+  /* Prüfen */
+  mailForm.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    $("#mail-message").textContent = "";
+    const value = readMail();
+    const errors = validateMail(value);
+    showErrors(mailForm, errors);
+    if (Object.keys(errors).length) return focusFirstError(mailForm, errors);
+
+    await loadMail(); // aktuelle Empfängerliste holen
+    const list = mail.recipients;
+    if (!list.length) {
+      invalidatePreview();
+      $("#mail-message").textContent = "Es gibt noch keine Empfänger mit Status „Ja“.";
+      return;
+    }
+
+    const first = list[0];
+    $("#mail-summary").textContent = `Diese Mail geht einzeln an ${plural(list.length)} mit Status „Ja“.`;
+    $("#mail-sample-to").textContent = `${first.name} <${first.email}>`;
+    $("#mail-sample-subject").textContent = personalize(value.subject, first.name);
+    $("#mail-sample-text").textContent = personalize(value.text, first.name);
+    $("#mail-recipients-summary").textContent = `Alle ${plural(list.length)} anzeigen`;
+    $("#mail-recipients").replaceChildren(
+      ...list.map((r) => {
+        const tr = document.createElement("tr");
+        tr.append(td(r.name), td(r.email, "email"), td(r.nameValue));
+        return tr;
+      })
+    );
+    $("#mail-send").textContent = `An ${plural(list.length)} senden`;
+    $("#mail-send").disabled = !mail.configured;
+    mail.checked = { ...value, count: list.length };
+    mailPreview.classList.remove("hidden");
+    mailProgress.classList.add("hidden");
+    mailPreview.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+
+  /* Senden – erst nach Sicherheitsabfrage */
+  $("#mail-send").addEventListener("click", () => {
+    const c = mail.checked;
+    if (!c) return;
+    $("#mail-confirm-text").textContent =
+      `Die Mail „${c.subject}“ geht jetzt einzeln und personalisiert an ${plural(c.count)}. Das lässt sich nicht rückgängig machen.`;
+    mailConfirm.returnValue = "";
+    mailConfirm.showModal();
+    mailConfirm.addEventListener(
+      "close",
+      async () => {
+        if (mailConfirm.returnValue !== "confirm" || mail.checked !== c) return;
+        const btn = $("#mail-send");
+        btn.disabled = true;
+        try {
+          const res = await api("/api/admin/mail/send", {
+            method: "POST",
+            body: { subject: c.subject, text: c.text, expectedCount: c.count },
+          });
+          if (handleUnauthorized(res)) return;
+          if (res.ok) {
+            invalidatePreview();
+            showJob(res.data.job);
+          } else {
+            $("#mail-message").textContent = res.data.error || "Versand konnte nicht gestartet werden.";
+            if (res.status === 409) invalidatePreview();
+          }
+        } catch {
+          $("#mail-message").textContent = "Keine Verbindung zum Server.";
+        } finally {
+          btn.disabled = !mail.configured;
+        }
+      },
+      { once: true }
+    );
+  });
+
+  function showJob(job) {
+    mailProgress.classList.remove("hidden");
+    if (job.running) $("#mail-panel").open = true;
+    const done = job.sent + job.failed.length;
+    $("#mail-bar").style.width = `${job.total ? Math.round((done / job.total) * 100) : 0}%`;
+    const when = job.finishedAt ? fmt.format(new Date(job.finishedAt)) : "";
+    $("#mail-progress-text").textContent = job.running
+      ? `Wird gesendet … ${done} von ${job.total}`
+      : `Letzte Rundmail (${when}): ${job.sent} von ${job.total} erfolgreich gesendet` +
+        (job.failed.length ? `, ${job.failed.length} fehlgeschlagen:` : ".");
+    $("#mail-failed").replaceChildren(
+      ...job.failed.map((f) => {
+        const li = document.createElement("li");
+        li.textContent = `${f.name} <${f.email}> – ${f.error}`;
+        return li;
+      })
+    );
+    $("#mail-check").disabled = job.running;
+    clearTimeout(mail.polling);
+    if (job.running) {
+      mail.polling = setTimeout(async () => {
+        const res = await api("/api/admin/mail");
+        if (res.ok && res.data.job) showJob(res.data.job);
+      }, 1000);
+    }
+  }
 
   /* Bereits angemeldet? (z. B. nach Neuladen) */
   api("/api/admin/session").then((s) => {

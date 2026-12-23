@@ -22,6 +22,16 @@ Sie werden über `youtube-nocookie.com` und erst nach Klick auf „Livestream la
 Optional kann ein Standard-Link als `STREAM_URL` in der `.env` stehen; ein im Admin-Bereich
 gespeicherter Wert hat Vorrang.
 
+## Rundmail an alle Zusagen
+
+Im Admin-Bereich unter **Rundmail an alle Zusagen**: Betreff und Text eingeben, `[NAME]` wird pro
+Empfänger durch den Nachnamen ersetzt (inkl. Zusätzen wie „von“). Ablauf: Testmail an eine beliebige
+Adresse → **Prüfen** (Vorschau und Empfängerliste) → **Senden** → Sicherheitsabfrage. Jede Mail geht
+einzeln an genau einen Empfänger mit Status „Ja“. Jeder Versand wird in der Tabelle `mail_log` protokolliert.
+
+Voraussetzung: SMTP-Zugang in der `.env` (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`,
+optional `MAIL_REPLY_TO`), danach Container neu starten.
+
 ## Lokal starten
 
 ```bash

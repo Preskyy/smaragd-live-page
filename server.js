@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import nodemailer from "nodemailer";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -17,6 +18,15 @@ const ENV_STREAM_URL = (process.env.STREAM_URL || "").trim();
 const COOKIE_SECURE = process.env.COOKIE_SECURE === "true";
 const SESSION_HOURS = 8;
 const COOKIE_NAME = "sid";
+
+// Mailversand (Rundmail an alle Zusagen)
+const SMTP_HOST = (process.env.SMTP_HOST || "").trim();
+const SMTP_PORT = Number(process.env.SMTP_PORT) || 587;
+const SMTP_USER = (process.env.SMTP_USER || "").trim();
+const SMTP_PASS = process.env.SMTP_PASS || "";
+const MAIL_FROM = (process.env.MAIL_FROM || "").trim();
+const MAIL_REPLY_TO = (process.env.MAIL_REPLY_TO || "").trim();
+const MAIL_DELAY_MS = Math.max(0, Number(process.env.MAIL_DELAY_MS) || 400);
 
 if (!ADMIN_PASSWORD_HASH) {
   console.warn("⚠  ADMIN_PASSWORD_HASH fehlt in .env – Admin-Login ist deaktiviert. (npm run hash-password)");
@@ -39,6 +49,16 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS mail_log (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id     TEXT    NOT NULL,
+    kind       TEXT    NOT NULL,
+    email      TEXT    NOT NULL,
+    subject    TEXT    NOT NULL,
+    ok         INTEGER NOT NULL,
+    error      TEXT,
+    sent_at    TEXT    NOT NULL
   );
   CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
@@ -471,6 +491,140 @@ app.get("/api/admin/export.csv", requireAdmin, (req, res) => {
   res.send("\uFEFF" + lines.join("\r\n"));
 });
 
+/* Admin: Rundmail an alle Zusagen – jede Mail einzeln und personalisiert */
+const mailer = SMTP_HOST && MAIL_FROM
+  ? nodemailer.createTransport({
+      host: SMTP_HOST,
+      port: SMTP_PORT,
+      secure: SMTP_PORT === 465,
+      auth: SMTP_USER ? { user: SMTP_USER, pass: SMTP_PASS } : undefined,
+      pool: true,
+      maxConnections: 1,
+    })
+  : null;
+
+const mailQ = {
+  recipients: db.prepare("SELECT id, name, email FROM rsvps WHERE attending = 1 ORDER BY name COLLATE NOCASE, id"),
+  log: db.prepare("INSERT INTO mail_log (job_id, kind, email, subject, ok, error, sent_at) VALUES (?, ?, ?, ?, ?, ?, ?)"),
+};
+
+// [NAME] -> Nachname: letztes Wort, inkl. Namenszusätzen wie „von“, „van der“, „de“
+const NAME_PARTICLES = new Set(["von", "vom", "van", "der", "den", "de", "du", "da", "di", "la", "le", "ten", "ter", "zu", "zum", "zur", "y"]);
+function lastName(name) {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  let i = parts.length - 1;
+  while (i > 0 && NAME_PARTICLES.has(parts[i - 1].toLowerCase()) && parts[i - 1] === parts[i - 1].toLowerCase()) i--;
+  return parts.slice(Math.max(i, 0)).join(" ");
+}
+const personalize = (text, name) => text.replace(/\[NAME\]/gi, () => lastName(name));
+
+function validateMail(body) {
+  const subject = String(body?.subject ?? "").replace(/[\r\n]+/g, " ").trim();
+  const text = String(body?.text ?? "").replace(/\r\n?/g, "\n").trim();
+  const errors = {};
+  if (!subject) errors.subject = "Bitte einen Betreff eingeben.";
+  else if (subject.length > 200) errors.subject = "Der Betreff ist zu lang (max. 200 Zeichen).";
+  if (!text) errors.text = "Bitte einen Text eingeben.";
+  else if (text.length > 20000) errors.text = "Der Text ist zu lang.";
+  return { errors, value: { subject, text } };
+}
+
+async function sendOne(to, name, { subject, text }) {
+  await mailer.sendMail({
+    from: MAIL_FROM,
+    replyTo: MAIL_REPLY_TO || undefined,
+    to,
+    subject: personalize(subject, name),
+    text: personalize(text, name),
+  });
+}
+
+let mailJob = null; // { id, total, sent, failed: [{name,email,error}], running, startedAt, finishedAt }
+
+const jobDto = (j) => j && {
+  id: j.id, total: j.total, sent: j.sent, failed: j.failed, running: j.running,
+  startedAt: j.startedAt, finishedAt: j.finishedAt,
+};
+
+async function runMailJob(job, recipients, mail) {
+  for (const r of recipients) {
+    const now = new Date().toISOString();
+    try {
+      await sendOne(r.email, r.name, mail);
+      job.sent++;
+      mailQ.log.run(job.id, "bulk", r.email, mail.subject, 1, null, now);
+    } catch (err) {
+      const error = String(err?.message || err).slice(0, 300);
+      job.failed.push({ name: r.name, email: r.email, error });
+      mailQ.log.run(job.id, "bulk", r.email, mail.subject, 0, error, now);
+    }
+    if (MAIL_DELAY_MS) await new Promise((ok) => setTimeout(ok, MAIL_DELAY_MS));
+  }
+  job.running = false;
+  job.finishedAt = new Date().toISOString();
+  console.log(`[mail] Rundmail ${job.id}: ${job.sent}/${job.total} gesendet, ${job.failed.length} Fehler`);
+}
+
+app.use("/api/admin/mail", requireAdmin, (req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
+
+app.get("/api/admin/mail", (req, res) => {
+  res.json({
+    configured: !!mailer,
+    from: MAIL_FROM || null,
+    recipients: mailQ.recipients.all().map((r) => ({ name: r.name, email: r.email, nameValue: lastName(r.name) })),
+    job: jobDto(mailJob),
+  });
+});
+
+app.post("/api/admin/mail/test", async (req, res) => {
+  if (!mailer) return res.status(503).json({ error: "Der Mailversand ist noch nicht eingerichtet (SMTP in der .env)." });
+  const { errors, value } = validateMail(req.body);
+  const to = String(req.body?.to ?? "").trim();
+  if (!EMAIL_RE.test(to) || to.length > 254) errors.to = "Bitte eine gültige E-Mail-Adresse eingeben.";
+  if (Object.keys(errors).length) return res.status(400).json({ errors });
+  const sample = String(req.body?.sampleName ?? "").trim().slice(0, 120) || "Mustermann";
+  try {
+    await sendOne(to, sample, { subject: `[TEST] ${value.subject}`, text: value.text });
+    mailQ.log.run("test", "test", to, value.subject, 1, null, new Date().toISOString());
+    res.json({ ok: true });
+  } catch (err) {
+    const error = String(err?.message || err).slice(0, 300);
+    mailQ.log.run("test", "test", to, value.subject, 0, error, new Date().toISOString());
+    console.warn(`[mail] Testmail fehlgeschlagen: ${error}`);
+    res.status(502).json({ error: `Versand fehlgeschlagen: ${error}` });
+  }
+});
+
+app.post("/api/admin/mail/send", (req, res) => {
+  if (!mailer) return res.status(503).json({ error: "Der Mailversand ist noch nicht eingerichtet (SMTP in der .env)." });
+  if (mailJob?.running) return res.status(409).json({ error: "Es läuft bereits ein Versand." });
+  const { errors, value } = validateMail(req.body);
+  if (Object.keys(errors).length) return res.status(400).json({ errors });
+
+  const recipients = mailQ.recipients.all();
+  if (!recipients.length) return res.status(400).json({ error: "Es gibt keine Empfänger mit Status „Ja“." });
+  // Schutz: Bestätigt wurde eine bestimmte Anzahl – hat sich die Liste inzwischen geändert, erneut prüfen lassen.
+  if (Number(req.body?.expectedCount) !== recipients.length) {
+    return res.status(409).json({ error: "Die Empfängerliste hat sich geändert. Bitte erneut prüfen." });
+  }
+
+  mailJob = {
+    id: crypto.randomUUID(),
+    total: recipients.length,
+    sent: 0,
+    failed: [],
+    running: true,
+    startedAt: new Date().toISOString(),
+    finishedAt: null,
+  };
+  console.log(`[mail] Rundmail ${mailJob.id} gestartet an ${recipients.length} Empfänger: ${value.subject}`);
+  runMailJob(mailJob, recipients, value);
+  res.status(202).json({ job: jobDto(mailJob) });
+});
+
 app.use("/api", (req, res) => res.status(404).json({ error: "Nicht gefunden." }));
 
 /* Statische Dateien */
@@ -494,4 +648,5 @@ app.listen(PORT, () => {
   console.log(`  Livestream:  http://localhost:${PORT}/livestream/`);
   const s = currentStream();
   console.log(`  Stream:      ${s ? `${s.type} – ${s.source}` : "(nicht gesetzt)"}`);
+  console.log(`  Mailversand: ${mailer ? `${SMTP_HOST}:${SMTP_PORT} als ${MAIL_FROM}` : "(nicht eingerichtet)"}`);
 });
