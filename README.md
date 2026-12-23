@@ -4,12 +4,13 @@ Node.js/Express mit eingebautem SQLite (`node:sqlite`). Benötigt **Node.js ≥ 
 
 | Route | Inhalt |
 |---|---|
-| `/management/` | Infos, Teilnahmebestätigung, Admin-Bereich (Login über „Admin“ oben rechts) |
+| `/management/` | Infos und Teilnahmebestätigung (öffentlich, ohne Admin-Zugang) |
+| `/management/login` | Admin-Anmeldung und Teilnehmerliste (nicht verlinkt) |
 | `/livestream/` | Reiner Videoplayer mit Wartezustand und automatischer Aktualisierung |
 
 ## Livestream-Link eintragen (am Veranstaltungstag)
 
-1. `/management/` öffnen → **Admin** → anmelden.
+1. `/management/login` öffnen → anmelden.
 2. Im Feld **Livestream** den YouTube-Link einfügen und **Speichern**.
    Akzeptiert werden alle gängigen Formen (`youtube.com/live/…`, `watch?v=…`, `youtu.be/…`, Video-ID)
    sowie HLS (`.m3u8`) und MP4.

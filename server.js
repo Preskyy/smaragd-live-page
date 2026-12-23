@@ -46,12 +46,35 @@ db.exec(`
   );
 `);
 
+// Organisatorische Felder (nur für Admins) – bestehende Datenbanken werden ergänzt
+const ORG_COLUMNS = {
+  parking:    "INTEGER NOT NULL DEFAULT 0",
+  placement:  "TEXT NOT NULL DEFAULT ''",
+  misc1:      "TEXT NOT NULL DEFAULT ''",
+  misc2:      "TEXT NOT NULL DEFAULT ''",
+  misc3_flag: "INTEGER NOT NULL DEFAULT 0",
+};
+{
+  const existing = new Set(db.prepare("PRAGMA table_info(rsvps)").all().map((c) => c.name));
+  for (const [col, def] of Object.entries(ORG_COLUMNS)) {
+    if (!existing.has(col)) db.exec(`ALTER TABLE rsvps ADD COLUMN ${col} ${def}`);
+  }
+}
+
 const q = {
   all: db.prepare("SELECT * FROM rsvps ORDER BY created_at DESC, id DESC"),
   get: db.prepare("SELECT * FROM rsvps WHERE id = ?"),
   byEmail: db.prepare("SELECT * FROM rsvps WHERE email = ?"),
   insert: db.prepare("INSERT INTO rsvps (attending, name, email, created_at, updated_at) VALUES (?, ?, ?, ?, ?)"),
   update: db.prepare("UPDATE rsvps SET attending = ?, name = ?, email = ?, updated_at = ? WHERE id = ?"),
+  adminInsert: db.prepare(
+    `INSERT INTO rsvps (attending, name, email, parking, placement, misc1, misc2, misc3_flag, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ),
+  adminUpdate: db.prepare(
+    `UPDATE rsvps SET attending = ?, name = ?, email = ?, parking = ?, placement = ?, misc1 = ?, misc2 = ?, misc3_flag = ?,
+     updated_at = ? WHERE id = ?`
+  ),
   remove: db.prepare("DELETE FROM rsvps WHERE id = ?"),
   sessionAdd: db.prepare("INSERT INTO sessions (token_hash, expires_at) VALUES (?, ?)"),
   sessionGet: db.prepare("SELECT expires_at FROM sessions WHERE token_hash = ?"),
@@ -121,6 +144,11 @@ const toDto = (r) => ({
   attending: r.attending === 1,
   name: r.name,
   email: r.email,
+  parking: r.parking === 1,
+  placement: r.placement ?? "",
+  misc1: r.misc1 ?? "",
+  misc2: r.misc2 ?? "",
+  misc3: r.misc3_flag === 1,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
@@ -140,6 +168,32 @@ function validateEntry(body) {
 
   return { errors, value: { attending: attending === "yes" ? 1 : 0, name, email } };
 }
+
+// Organisatorische Felder – werden ausschließlich über die Admin-API gesetzt
+function validateOrg(body) {
+  const errors = {};
+  const text = (key, label) => {
+    const v = String(body?.[key] ?? "").trim();
+    if (v.length > 500) errors[key] = `${label}: maximal 500 Zeichen.`;
+    return v;
+  };
+  const value = {
+    parking: body?.parking === true ? 1 : 0,
+    placement: text("placement", "Platzierung"),
+    misc1: text("misc1", "Sonstiges 1"),
+    misc2: text("misc2", "Sonstiges 2"),
+    misc3: body?.misc3 === true ? 1 : 0,
+  };
+  return { errors, value };
+}
+
+function validateAdminEntry(body) {
+  const a = validateEntry(body);
+  const b = validateOrg(body);
+  return { errors: { ...a.errors, ...b.errors }, value: { ...a.value, ...b.value } };
+}
+
+const orgArgs = (v) => [v.parking, v.placement, v.misc1, v.misc2, v.misc3];
 
 /* ---------- Passwort & Sessions ---------- */
 // Format: scrypt$<salt hex>$<hash hex>
@@ -345,13 +399,13 @@ app.get("/api/admin/rsvps", (req, res) => {
 });
 
 app.post("/api/admin/rsvps", (req, res) => {
-  const { errors, value } = validateEntry(req.body);
+  const { errors, value } = validateAdminEntry(req.body);
   if (Object.keys(errors).length) return res.status(400).json({ errors });
   if (q.byEmail.get(value.email)) {
     return res.status(409).json({ errors: { email: "Diese E-Mail-Adresse ist bereits eingetragen." } });
   }
   const now = new Date().toISOString();
-  const info = q.insert.run(value.attending, value.name, value.email, now, now);
+  const info = q.adminInsert.run(value.attending, value.name, value.email, ...orgArgs(value), now, now);
   res.status(201).json(toDto(q.get.get(info.lastInsertRowid)));
 });
 
@@ -360,13 +414,13 @@ app.put("/api/admin/rsvps/:id", (req, res) => {
   const current = q.get.get(id);
   if (!current) return res.status(404).json({ error: "Eintrag nicht gefunden." });
 
-  const { errors, value } = validateEntry(req.body);
+  const { errors, value } = validateAdminEntry(req.body);
   if (Object.keys(errors).length) return res.status(400).json({ errors });
   const clash = q.byEmail.get(value.email);
   if (clash && clash.id !== id) {
     return res.status(409).json({ errors: { email: "Diese E-Mail-Adresse ist bereits eingetragen." } });
   }
-  q.update.run(value.attending, value.name, value.email, new Date().toISOString(), id);
+  q.adminUpdate.run(value.attending, value.name, value.email, ...orgArgs(value), new Date().toISOString(), id);
   res.json(toDto(q.get.get(id)));
 });
 
@@ -400,9 +454,15 @@ app.get("/api/admin/export.csv", requireAdmin, (req, res) => {
     return `"${s.replace(/"/g, '""')}"`;
   };
   const fmt = (iso) => new Date(iso).toLocaleString("de-DE", { timeZone: "Europe/Berlin" });
-  const lines = [["Status", "Vor- und Nachname", "E-Mail", "Zeitstempel"].map(cell).join(";")];
+  const yn = (v) => (v === 1 ? "Ja" : "Nein");
+  const header = ["Status", "Vor- und Nachname", "E-Mail", "Parkschein", "Platzierung", "Sonstiges 1", "Sonstiges 2", "Sonstiges 3", "Zeitstempel"];
+  const lines = [header.map(cell).join(";")];
   for (const r of q.all.all()) {
-    lines.push([r.attending ? "Ja" : "Nein", r.name, r.email, fmt(r.created_at)].map(cell).join(";"));
+    lines.push(
+      [yn(r.attending), r.name, r.email, yn(r.parking), r.placement, r.misc1, r.misc2, yn(r.misc3_flag), fmt(r.created_at)]
+        .map(cell)
+        .join(";")
+    );
   }
   const date = new Date().toISOString().slice(0, 10);
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
@@ -419,12 +479,18 @@ app.get("/vendor/hls.min.js", (req, res) => {
   res.sendFile(path.join(__dirname, "node_modules/hls.js/dist/hls.min.js"));
 });
 app.get("/", (req, res) => res.redirect(302, "/livestream/"));
+// Versteckter Admin-Zugang: gleiche Seite, die Client-Logik zeigt hier Anmeldung bzw. Teilnehmerliste
+app.get(/^\/management\/login\/?$/, (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.sendFile(path.join(__dirname, "public/management/index.html"));
+});
 app.use(express.static(path.join(__dirname, "public"), { extensions: ["html"], maxAge: "5m" }));
 app.use((req, res) => res.status(404).type("text/plain").send("Seite nicht gefunden."));
 
 app.listen(PORT, () => {
   console.log(`✓ Server läuft auf http://localhost:${PORT}`);
   console.log(`  Anmeldung:   http://localhost:${PORT}/management/`);
+  console.log(`  Admin:       http://localhost:${PORT}/management/login`);
   console.log(`  Livestream:  http://localhost:${PORT}/livestream/`);
   const s = currentStream();
   console.log(`  Stream:      ${s ? `${s.type} – ${s.source}` : "(nicht gesetzt)"}`);

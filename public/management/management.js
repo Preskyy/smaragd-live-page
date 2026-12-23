@@ -104,30 +104,39 @@ function focusFirstError(form, errors) {
 
 /* ================= Admin ================= */
 (function admin() {
+  // Der Admin-Bereich ist nur unter /management/login erreichbar – auf der öffentlichen Seite gibt es keinen Zugang.
+  if (!/^\/management\/login\/?$/.test(location.pathname)) return;
+
   const publicView = $("#public-view");
+  const loginView = $("#login-view");
   const adminView = $("#admin-view");
-  const openBtn = $("#admin-open");
   const logoutBtn = $("#admin-logout");
 
-  const loginDialog = $("#login-dialog");
   const loginForm = $("#login-form");
   const entryDialog = $("#entry-dialog");
   const entryForm = $("#entry-form");
   const confirmDialog = $("#confirm-dialog");
 
   const state = { entries: [], filter: "all", search: "", editingId: null };
-  const publicTitle = document.title;
 
   const fmt = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" });
 
   $$("[data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
 
+  publicView.classList.add("hidden");
+
   function setMode(isAdmin) {
-    publicView.classList.toggle("hidden", isAdmin);
+    loginView.classList.toggle("hidden", isAdmin);
     adminView.classList.toggle("hidden", !isAdmin);
-    openBtn.classList.toggle("hidden", isAdmin);
     logoutBtn.classList.toggle("hidden", !isAdmin);
-    document.title = isAdmin ? "Teilnehmerliste – Admin" : publicTitle;
+    document.title = isAdmin ? "Teilnehmerliste – Admin" : "Admin-Anmeldung";
+  }
+
+  function showLogin() {
+    setMode(false);
+    $("#login-message").textContent = "";
+    loginForm.reset();
+    loginForm.elements.username.focus();
   }
 
   async function enterAdmin() {
@@ -137,22 +146,14 @@ function focusFirstError(form, errors) {
 
   function handleUnauthorized(res) {
     if (res.status === 401) {
-      setMode(false);
-      loginDialog.showModal();
+      showLogin();
+      $("#login-message").textContent = "Sitzung abgelaufen. Bitte erneut anmelden.";
       return true;
     }
     return false;
   }
 
   /* --- Login --- */
-  openBtn.addEventListener("click", async () => {
-    const s = await api("/api/admin/session");
-    if (s.data.authenticated) return enterAdmin();
-    $("#login-message").textContent = "";
-    loginForm.reset();
-    loginDialog.showModal();
-  });
-
   loginForm.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const msg = $("#login-message");
@@ -166,7 +167,6 @@ function focusFirstError(form, errors) {
       });
       if (res.ok) {
         loginForm.reset();
-        loginDialog.close();
         await enterAdmin();
       } else {
         msg.textContent = res.data.error || "Anmeldung fehlgeschlagen.";
@@ -183,7 +183,7 @@ function focusFirstError(form, errors) {
     await api("/api/admin/logout", { method: "POST" });
     state.entries = [];
     $("#rows").replaceChildren();
-    setMode(false);
+    showLogin();
   });
 
   /* --- Daten --- */
@@ -205,7 +205,7 @@ function focusFirstError(form, errors) {
     const rows = all.filter((e) => {
       if (state.filter === "yes" && !e.attending) return false;
       if (state.filter === "no" && e.attending) return false;
-      if (term && !(e.name.toLowerCase().includes(term) || e.email.toLowerCase().includes(term))) return false;
+      if (term && ![e.name, e.email, e.placement, e.misc1, e.misc2].some((v) => (v || "").toLowerCase().includes(term))) return false;
       return true;
     });
 
@@ -246,7 +246,23 @@ function focusFirstError(form, errors) {
     const time = td(fmt.format(new Date(e.createdAt)), "time");
     time.title = e.updatedAt !== e.createdAt ? `Geändert: ${fmt.format(new Date(e.updatedAt))}` : "";
 
-    tr.append(td(badge), td(e.name), td(e.email, "email"), time, actions);
+    const orgText = (label, text) => {
+      const cell = td(text, text ? "org on" : "org org-empty");
+      cell.dataset.label = label;
+      return cell;
+    };
+    const orgFlag = (label, on) => {
+      const cell = td(on ? "Ja" : "–", on ? "org on" : "org org-empty");
+      cell.dataset.label = label;
+      return cell;
+    };
+
+    tr.append(
+      td(badge), td(e.name), td(e.email, "email"),
+      orgFlag("Parkschein", e.parking), orgText("Platzierung", e.placement),
+      orgText("Sonstiges 1", e.misc1), orgText("Sonstiges 2", e.misc2), orgFlag("Sonstiges 3", e.misc3),
+      time, actions
+    );
     return tr;
   }
 
@@ -274,6 +290,11 @@ function focusFirstError(form, errors) {
       entryForm.elements.attending.value = entry.attending ? "yes" : "no";
       entryForm.elements.name.value = entry.name;
       entryForm.elements.email.value = entry.email;
+      entryForm.elements.parking.checked = entry.parking;
+      entryForm.elements.placement.value = entry.placement || "";
+      entryForm.elements.misc1.value = entry.misc1 || "";
+      entryForm.elements.misc2.value = entry.misc2 || "";
+      entryForm.elements.misc3.checked = entry.misc3;
     }
     entryDialog.showModal();
   }
@@ -290,9 +311,17 @@ function focusFirstError(form, errors) {
     btn.disabled = true;
     try {
       const id = state.editingId;
+      const el = entryForm.elements;
       const res = await api(id ? `/api/admin/rsvps/${id}` : "/api/admin/rsvps", {
         method: id ? "PUT" : "POST",
-        body: value,
+        body: {
+          ...value,
+          parking: el.parking.checked,
+          placement: el.placement.value.trim(),
+          misc1: el.misc1.value.trim(),
+          misc2: el.misc2.value.trim(),
+          misc3: el.misc3.checked,
+        },
       });
       if (handleUnauthorized(res)) return entryDialog.close();
       if (res.ok) {
@@ -384,5 +413,6 @@ function focusFirstError(form, errors) {
   /* Bereits angemeldet? (z. B. nach Neuladen) */
   api("/api/admin/session").then((s) => {
     if (s.data.authenticated) enterAdmin();
+    else showLogin();
   });
 })();
