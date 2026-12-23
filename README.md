@@ -32,6 +32,9 @@ einzeln an genau einen Empfänger mit Status „Ja“. Jeder Versand wird in der
 Voraussetzung: SMTP-Zugang in der `.env` (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`,
 optional `MAIL_REPLY_TO`), danach Container neu starten.
 
+Produktiv läuft der Versand über **Resend** (`smtp.resend.com`, Benutzer `resend`, Passwort = API-Key,
+Absender-Domain `notify.smaragdmedia.tv`). Wichtig: Hetzner sperrt ausgehend Port 465 – daher **Port 587**.
+
 ## Lokal starten
 
 ```bash

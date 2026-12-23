@@ -497,6 +497,7 @@ const mailer = SMTP_HOST && MAIL_FROM
       host: SMTP_HOST,
       port: SMTP_PORT,
       secure: SMTP_PORT === 465,
+      requireTLS: SMTP_PORT !== 465, // Zugangsdaten nie unverschlüsselt senden (STARTTLS erzwingen)
       auth: SMTP_USER ? { user: SMTP_USER, pass: SMTP_PASS } : undefined,
       pool: true,
       maxConnections: 1,
