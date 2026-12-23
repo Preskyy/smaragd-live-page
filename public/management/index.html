@@ -7,8 +7,8 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="color-scheme" content="light dark">
   <script src="/assets/theme.js"></script>
-  <link rel="stylesheet" href="/management/management.css?v=3">
-  <script src="/management/management.js?v=3" defer></script>
+  <link rel="stylesheet" href="/management/management.css?v=4">
+  <script src="/management/management.js?v=4" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -204,7 +204,13 @@
       </div>
       <fieldset class="org">
         <legend>Organisation <span class="hint">(nur für Admins sichtbar)</span></legend>
-        <label class="toggle"><input type="checkbox" name="parking"> <span>Parkschein</span></label>
+        <fieldset>
+          <legend>Parkschein</legend>
+          <div class="choice inline">
+            <label><input type="radio" name="parking" value="yes"> <span>Ja</span></label>
+            <label><input type="radio" name="parking" value="no" checked> <span>Nein</span></label>
+          </div>
+        </fieldset>
         <div class="field">
           <label for="entry-placement">Platzierung</label>
           <input id="entry-placement" name="placement" type="text" maxlength="500">
@@ -220,7 +226,13 @@
           <input id="entry-misc2" name="misc2" type="text" maxlength="500">
           <p class="error" data-error="misc2"></p>
         </div>
-        <label class="toggle"><input type="checkbox" name="misc3"> <span>Sonstiges 3</span></label>
+        <fieldset>
+          <legend>Sonstiges 3</legend>
+          <div class="choice inline">
+            <label><input type="radio" name="misc3" value="yes"> <span>Ja</span></label>
+            <label><input type="radio" name="misc3" value="no" checked> <span>Nein</span></label>
+          </div>
+        </fieldset>
       </fieldset>
       <p class="form-message" role="alert" id="entry-message"></p>
       <div class="dialog-actions">

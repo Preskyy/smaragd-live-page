@@ -252,7 +252,10 @@ function focusFirstError(form, errors) {
       return cell;
     };
     const orgFlag = (label, on) => {
-      const cell = td(on ? "Ja" : "–", on ? "org on" : "org org-empty");
+      const b = document.createElement("span");
+      b.className = `badge ${on ? "yes" : "no"}`;
+      b.textContent = on ? "Ja" : "Nein";
+      const cell = td(b, "org flag");
       cell.dataset.label = label;
       return cell;
     };
@@ -290,11 +293,11 @@ function focusFirstError(form, errors) {
       entryForm.elements.attending.value = entry.attending ? "yes" : "no";
       entryForm.elements.name.value = entry.name;
       entryForm.elements.email.value = entry.email;
-      entryForm.elements.parking.checked = entry.parking;
+      entryForm.elements.parking.value = entry.parking ? "yes" : "no";
       entryForm.elements.placement.value = entry.placement || "";
       entryForm.elements.misc1.value = entry.misc1 || "";
       entryForm.elements.misc2.value = entry.misc2 || "";
-      entryForm.elements.misc3.checked = entry.misc3;
+      entryForm.elements.misc3.value = entry.misc3 ? "yes" : "no";
     }
     entryDialog.showModal();
   }
@@ -316,11 +319,11 @@ function focusFirstError(form, errors) {
         method: id ? "PUT" : "POST",
         body: {
           ...value,
-          parking: el.parking.checked,
+          parking: el.parking.value === "yes",
           placement: el.placement.value.trim(),
           misc1: el.misc1.value.trim(),
           misc2: el.misc2.value.trim(),
-          misc3: el.misc3.checked,
+          misc3: el.misc3.value === "yes",
         },
       });
       if (handleUnauthorized(res)) return entryDialog.close();
